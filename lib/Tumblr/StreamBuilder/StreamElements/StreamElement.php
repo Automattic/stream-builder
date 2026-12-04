@@ -183,7 +183,7 @@ abstract class StreamElement extends Templatable
      * still be accessed, and don't throw.
      * @return void
      */
-    public function on_filtered_out(): void
+    public function on_filter_release(): void
     {
     }
 

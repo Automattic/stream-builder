@@ -211,7 +211,7 @@ final class FilteredStream extends WrapStream
         $filter_result = $this->filter->filter($inner_result->get_elements(), $filter_state, $tracer);
         $tracer && $tracer->filter_apply($this, $inner_result->get_size(), $filter_result);
         foreach ($filter_result->get_released() as $released) {
-            $released->get_original_element()->on_filtered_out();
+            $released->get_original_element()->on_filter_release();
         }
 
         // we only care about the retained elements

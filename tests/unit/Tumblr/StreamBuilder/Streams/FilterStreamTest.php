@@ -262,7 +262,7 @@ class FilterStreamTest extends \PHPUnit\Framework\TestCase
      * @param string $stream_class The filtering stream to test.
      * @return void
      */
-    public function test_enumerate_notifies_filtered_out_elements_on_each_retry(string $stream_class)
+    public function test_enumerate_notifies_released_elements_on_each_retry(string $stream_class)
     {
         $first_kept = $this->build_element(1, 0);
         $first_dropped = $this->build_element(2, 1);
@@ -294,23 +294,23 @@ class FilterStreamTest extends \PHPUnit\Framework\TestCase
     }
 
     /**
-     * Builds an element that expects on_filtered_out() a given number of times.
+     * Builds an element that expects on_filter_release() a given number of times.
      * @param int $post_id The post id.
-     * @param int $filtered_out_count How many times on_filtered_out() should be called.
+     * @param int $release_count How many times on_filter_release() should be called.
      * @return MockedPostRefElement
      */
-    private function build_element(int $post_id, int $filtered_out_count): MockedPostRefElement
+    private function build_element(int $post_id, int $release_count): MockedPostRefElement
     {
         $element = $this->getMockBuilder(MockedPostRefElement::class)
             ->setConstructorArgs([$post_id, 100 + $post_id])
-            ->onlyMethods(['on_filtered_out'])
+            ->onlyMethods(['on_filter_release'])
             ->getMock();
-        $element->expects($this->exactly($filtered_out_count))->method('on_filtered_out');
+        $element->expects($this->exactly($release_count))->method('on_filter_release');
         return $element;
     }
 
     /**
-     * Data provider for the on_filtered_out tests.
+     * Data provider for the on_filter_release tests.
      * @return iterable
      */
     public function provide_filtering_stream_classes(): iterable
