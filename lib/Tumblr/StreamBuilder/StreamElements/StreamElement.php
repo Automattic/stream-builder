@@ -179,8 +179,7 @@ abstract class StreamElement extends Templatable
     }
 
     /**
-     * Called on the original element when a filtered stream's filter releases it. It can be called more than once and
-     * the element can still be served, so leave it usable and don't throw.
+     * Called on the original element when a filtered stream's filter releases it. Leave the element usable and don't throw.
      * @return void
      */
     public function on_filtered_out(): void
