@@ -27,6 +27,7 @@ use Tumblr\StreamBuilder\StreamCursors\StreamCursor;
 use Tumblr\StreamBuilder\StreamElements\DerivedStreamElement;
 use Tumblr\StreamBuilder\StreamElements\StreamElement;
 use Tumblr\StreamBuilder\StreamFilterResult;
+use Tumblr\StreamBuilder\StreamFilters\InverseFilter;
 use Tumblr\StreamBuilder\StreamFilters\StreamFilter;
 use Tumblr\StreamBuilder\StreamResult;
 use Tumblr\StreamBuilder\Streams\CursorlessFilteredStream;
@@ -37,6 +38,7 @@ use Tumblr\StreamBuilder\Streams\Stream;
  * Class FilterStreamTest
  *
  * @covers \Tumblr\StreamBuilder\Streams\FilteredStream
+ * @covers \Tumblr\StreamBuilder\Streams\CursorlessFilteredStream
  */
 class FilterStreamTest extends \PHPUnit\Framework\TestCase
 {
@@ -232,37 +234,83 @@ class FilterStreamTest extends \PHPUnit\Framework\TestCase
     }
 
     /**
-     * Tests that the original of each filtered-out element is told it was filtered out, and kept elements are not.
-     * @covers \Tumblr\StreamBuilder\Streams\CursorlessFilteredStream
+     * Tests that an inverted filter's final removed set is notified, not the inner filter's released set.
      * @dataProvider provide_filtering_stream_classes
      * @param string $stream_class The filtering stream to test.
      * @return void
      */
-    public function test_enumerate_notifies_filtered_out_elements(string $stream_class)
+    public function test_enumerate_notifies_elements_removed_after_inversion(string $stream_class)
     {
-        $kept = $this->getMockBuilder(StreamElement::class)->disableOriginalConstructor()->getMock();
-        $kept->method('get_original_element')->willReturnSelf();
-        $kept->expects($this->never())->method('on_filtered_out');
+        $released_by_inner = $this->build_element(1, 0);
+        $retained_by_inner = $this->build_element(2, 1);
 
-        $dropped = $this->getMockBuilder(StreamElement::class)->disableOriginalConstructor()->getMock();
-        $dropped->method('get_original_element')->willReturnSelf();
-        $dropped->expects($this->once())->method('on_filtered_out');
-        $derived_dropped = new DerivedStreamElement($dropped, 'mixer');
+        $inner_filter = $this->createMock(StreamFilter::class);
+        $inner_filter->method('filter_inner')->willReturn(new StreamFilterResult([$retained_by_inner], [$released_by_inner]));
 
         $inner_stream = $this->createMock(Stream::class);
-        $inner_stream->method('_enumerate')->willReturn(new StreamResult(true, [$kept, $derived_dropped]));
+        $inner_stream->method('_enumerate')->willReturn(new StreamResult(true, [$released_by_inner, $retained_by_inner]));
 
-        $filter = $this->createMock(StreamFilter::class);
-        $filter->method('filter_inner')->willReturn(new StreamFilterResult([$kept], [$derived_dropped]));
-
-        $stream = new $stream_class($inner_stream, $filter, 'test', 0, 0.0);
+        $stream = new $stream_class($inner_stream, new InverseFilter('inverse', $inner_filter), 'test', 0, 0.0);
         $result = $stream->enumerate(2);
 
-        $this->assertSame(1, $result->get_size());
+        $this->assertSame([$released_by_inner], array_map(fn (StreamElement $e) => $e->get_original_element(), $result->get_elements()));
     }
 
     /**
-     * Data provider for test_enumerate_notifies_filtered_out_elements
+     * Tests that removed elements are notified on every retry, through the original of a derived element.
+     * @dataProvider provide_filtering_stream_classes
+     * @param string $stream_class The filtering stream to test.
+     * @return void
+     */
+    public function test_enumerate_notifies_filtered_out_elements_on_each_retry(string $stream_class)
+    {
+        $first_kept = $this->build_element(1, 0);
+        $first_dropped = $this->build_element(2, 1);
+        $second_kept = $this->build_element(3, 0);
+        $second_dropped = $this->build_element(4, 1);
+        $derived_first_dropped = new DerivedStreamElement($first_dropped, 'mixer');
+        $derived_second_dropped = new DerivedStreamElement($second_dropped, 'mixer');
+
+        $inner_stream = $this->createMock(Stream::class);
+        $inner_stream->expects($this->exactly(2))
+            ->method('_enumerate')
+            ->willReturnOnConsecutiveCalls(
+                new StreamResult(false, [$first_kept, $derived_first_dropped]),
+                new StreamResult(true, [$second_kept, $derived_second_dropped])
+            );
+
+        $filter = $this->createMock(StreamFilter::class);
+        $filter->expects($this->exactly(2))
+            ->method('filter_inner')
+            ->willReturnOnConsecutiveCalls(
+                new StreamFilterResult([$first_kept], [$derived_first_dropped]),
+                new StreamFilterResult([$second_kept], [$derived_second_dropped])
+            );
+
+        $stream = new $stream_class($inner_stream, $filter, 'test', 1, 0.0);
+        $result = $stream->enumerate(2);
+
+        $this->assertSame(2, $result->get_size());
+    }
+
+    /**
+     * Builds an element that expects on_filtered_out() a given number of times.
+     * @param int $post_id The post id.
+     * @param int $filtered_out_count How many times on_filtered_out() should be called.
+     * @return MockedPostRefElement
+     */
+    private function build_element(int $post_id, int $filtered_out_count): MockedPostRefElement
+    {
+        $element = $this->getMockBuilder(MockedPostRefElement::class)
+            ->setConstructorArgs([$post_id, 100 + $post_id])
+            ->onlyMethods(['on_filtered_out'])
+            ->getMock();
+        $element->expects($this->exactly($filtered_out_count))->method('on_filtered_out');
+        return $element;
+    }
+
+    /**
+     * Data provider for the on_filtered_out tests.
      * @return iterable
      */
     public function provide_filtering_stream_classes(): iterable
