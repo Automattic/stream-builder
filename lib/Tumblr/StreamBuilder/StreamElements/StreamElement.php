@@ -179,6 +179,16 @@ abstract class StreamElement extends Templatable
     }
 
     /**
+     * Called by FilteredStream and CursorlessFilteredStream on the original element after their filter removes it.
+     * Override to free memory the element no longer needs. It may be called more than once, and the element can still
+     * be read afterwards, so leave it usable.
+     * @return void
+     */
+    public function on_filtered_out(): void
+    {
+    }
+
+    /**
      * Call any pre-fetchers available for the given elements.
      * This is dynamic by design, so that the core StreamBuilder
      * does not need to "know" about tumblr-specific classes' pre_fetch methods,

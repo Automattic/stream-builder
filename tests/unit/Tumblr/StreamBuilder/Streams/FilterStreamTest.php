@@ -24,10 +24,12 @@ namespace Test\Tumblr\StreamBuilder;
 use Test\Mock\Tumblr\StreamBuilder\StreamElements\MockedPostRefElement;
 use Tumblr\StreamBuilder\Exceptions\InappropriateCursorException;
 use Tumblr\StreamBuilder\StreamCursors\StreamCursor;
+use Tumblr\StreamBuilder\StreamElements\DerivedStreamElement;
 use Tumblr\StreamBuilder\StreamElements\StreamElement;
 use Tumblr\StreamBuilder\StreamFilterResult;
 use Tumblr\StreamBuilder\StreamFilters\StreamFilter;
 use Tumblr\StreamBuilder\StreamResult;
+use Tumblr\StreamBuilder\Streams\CursorlessFilteredStream;
 use Tumblr\StreamBuilder\Streams\FilteredStream;
 use Tumblr\StreamBuilder\Streams\Stream;
 
@@ -227,5 +229,45 @@ class FilterStreamTest extends \PHPUnit\Framework\TestCase
     {
         yield 'inner_not_exhausted' => [false, false];
         yield 'inner_exhausted' => [true, true];
+    }
+
+    /**
+     * Tests that the original of each filtered-out element is told it was filtered out, and kept elements are not.
+     * @covers \Tumblr\StreamBuilder\Streams\CursorlessFilteredStream
+     * @dataProvider provide_filtering_stream_classes
+     * @param string $stream_class The filtering stream to test.
+     * @return void
+     */
+    public function test_enumerate_notifies_filtered_out_elements(string $stream_class)
+    {
+        $kept = $this->getMockBuilder(StreamElement::class)->disableOriginalConstructor()->getMock();
+        $kept->method('get_original_element')->willReturnSelf();
+        $kept->expects($this->never())->method('on_filtered_out');
+
+        $dropped = $this->getMockBuilder(StreamElement::class)->disableOriginalConstructor()->getMock();
+        $dropped->method('get_original_element')->willReturnSelf();
+        $dropped->expects($this->once())->method('on_filtered_out');
+        $derived_dropped = new DerivedStreamElement($dropped, 'mixer');
+
+        $inner_stream = $this->createMock(Stream::class);
+        $inner_stream->method('_enumerate')->willReturn(new StreamResult(true, [$kept, $derived_dropped]));
+
+        $filter = $this->createMock(StreamFilter::class);
+        $filter->method('filter_inner')->willReturn(new StreamFilterResult([$kept], [$derived_dropped]));
+
+        $stream = new $stream_class($inner_stream, $filter, 'test', 0, 0.0);
+        $result = $stream->enumerate(2);
+
+        $this->assertSame(1, $result->get_size());
+    }
+
+    /**
+     * Data provider for test_enumerate_notifies_filtered_out_elements
+     * @return iterable
+     */
+    public function provide_filtering_stream_classes(): iterable
+    {
+        yield 'filtered_stream' => [FilteredStream::class];
+        yield 'cursorless_filtered_stream' => [CursorlessFilteredStream::class];
     }
 }
