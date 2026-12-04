@@ -176,6 +176,9 @@ final class CursorlessFilteredStream extends WrapStream
         // we got some stuff, run the filter on it:
         $filter_result = $this->filter->filter($inner_result->get_elements(), null, $tracer);
         $tracer && $tracer->filter_apply($this, $inner_result->get_size(), $filter_result);
+        foreach ($filter_result->get_released() as $released) {
+            $released->get_original_element()->on_filter_release();
+        }
 
         // we only care about the retained elements
         $retained = array_map(function (StreamElement $e) {

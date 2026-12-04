@@ -179,6 +179,15 @@ abstract class StreamElement extends Templatable
     }
 
     /**
+     * Called on the original element when a filtered stream's filter releases it. Leave the element usable, since it may
+     * still be accessed, and don't throw.
+     * @return void
+     */
+    public function on_filter_release(): void
+    {
+    }
+
+    /**
      * Call any pre-fetchers available for the given elements.
      * This is dynamic by design, so that the core StreamBuilder
      * does not need to "know" about tumblr-specific classes' pre_fetch methods,
