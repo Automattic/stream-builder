@@ -179,10 +179,8 @@ abstract class StreamElement extends Templatable
     }
 
     /**
-     * Called by FilteredStream and CursorlessFilteredStream on the original element of each element their filter releases.
-     * Override to free memory the element no longer needs. The same object can be called more than once and can still be
-     * served by another element (e.g. a deduplicated copy), so leave it usable, keep its cache key and cursor intact, and
-     * don't throw: an exception here aborts the enumeration.
+     * Called on the original element when a filtered stream's filter releases it. It can be called more than once and
+     * the element can still be served, so leave it usable and don't throw.
      * @return void
      */
     public function on_filtered_out(): void
